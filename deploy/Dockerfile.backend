@@ -1,0 +1,27 @@
+# ========== Stage 1: 编译 Go 二进制 ==========
+FROM golang:1.27-alpine AS builder
+
+ENV GOPROXY=https://goproxy.cn,direct \
+    CGO_ENABLED=0 \
+    GOOS=linux
+
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -trimpath -ldflags="-s -w" -o server .
+
+# ========== Stage 2: 运行 ==========
+FROM alpine:3.25
+
+RUN apk add --no-cache ca-certificates tzdata wget \
+    && addgroup -S app && adduser -S -G app -u 10001 app
+ENV TZ=Asia/Shanghai
+
+WORKDIR /app
+COPY --from=builder /app/server .
+COPY --from=builder /app/static ./static
+
+USER app
+EXPOSE 8000
+CMD ["./server"]
